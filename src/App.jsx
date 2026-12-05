@@ -145,8 +145,10 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
+          <div className="mobile-brand"><img src="/clinic-logo.png" alt="" /><strong>Saravana Dr</strong></div>
           <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>New consultation</strong></div>
           <button className="date-chip" onClick={() => document.getElementById("visit-date")?.showPicker?.()}><Icon name="calendar" size={16} /> {new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</button>
+          <button className="mobile-settings" aria-label="Open clinic settings" onClick={() => setActiveModal("clinic")}><span className="profile-avatar">SD</span><span>Settings</span></button>
         </header>
 
         <div className="content">
