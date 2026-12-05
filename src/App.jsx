@@ -15,15 +15,15 @@ const readStored = (key, fallback) => {
     return fallback;
   }
 };
-const defaultClinic = { name: "Saravana Dr Clinic", subtitle: "Care that puts you first", doctorName: "Saravana Dr", credentials: "", registrationNumber: "", phone: "", address: "" };
+const defaultClinic = { name: "Saravana Clinic", subtitle: "Care that puts you first", doctorName: "Saravana Dr", credentials: "", registrationNumber: "", phone: "", address: "" };
 const loadClinic = () => {
   const saved = readStored("carenote-clinic", null);
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaultClinic;
   return {
     ...defaultClinic,
     ...saved,
-    name: saved.name === "Your Clinic" ? defaultClinic.name : saved.name || defaultClinic.name,
-    doctorName: saved.doctorName || defaultClinic.doctorName,
+    name: ["Your Clinic", "Saravana Dr Clinic"].includes(saved.name) ? defaultClinic.name : saved.name || defaultClinic.name,
+    doctorName: saved.doctorName === "Saravana Dr Clinic" ? defaultClinic.doctorName : saved.doctorName || defaultClinic.doctorName,
   };
 };
 const loadMedicines = () => {
@@ -125,8 +125,8 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark"><img src="/clinic-logo.png" alt="Saravana Dr clinic logo" /></div>
-          <div><strong>Saravana Dr</strong><span>CLINIC DESK</span></div>
+          <div className="brand-mark"><img src="/clinic-logo.png" alt="Saravana Clinic logo" /></div>
+          <div><strong>{clinic.name}</strong><span>CLINIC DESK</span></div>
         </div>
         <div className="side-label">WORKSPACE</div>
         <button className="nav-item active"><span className="nav-icon"><Icon name="plus" /></span> New consultation <span className="nav-dot" /></button>
@@ -145,7 +145,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="mobile-brand"><img src="/clinic-logo.png" alt="" /><strong>Saravana Dr</strong></div>
+          <div className="mobile-brand"><img src="/clinic-logo.png" alt="" /><strong>{clinic.name}</strong></div>
           <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>New consultation</strong></div>
           <button className="date-chip" onClick={() => document.getElementById("visit-date")?.showPicker?.()}><Icon name="calendar" size={16} /> {new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</button>
           <button className="mobile-settings" aria-label="Open clinic settings" onClick={() => setActiveModal("clinic")}><span className="profile-avatar">SD</span><span>Settings</span></button>
@@ -203,7 +203,7 @@ function App() {
               <div className="privacy-note"><span className="privacy-dot" /> Your visit stays in this browser. No patient data is sent to a server.</div>
             </aside>
           </div>
-          <footer className="app-footer"><span>Saravana Dr Clinic Desk <span className="footer-separator">·</span> A simple tool for better care</span><span>Prescription date is editable</span></footer>
+          <footer className="app-footer"><span>{clinic.name} Desk <span className="footer-separator">·</span> A simple tool for better care</span><span>Prescription date is editable</span></footer>
         </div>
       </main>
 

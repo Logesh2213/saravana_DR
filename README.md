@@ -1,4 +1,4 @@
-# Saravana Dr Clinic Desk
+# Saravana Clinic Desk
 
 A React clinic visit and prescription app with an editable medicine catalog and a patient-friendly print layout.
 
