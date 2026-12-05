@@ -17,7 +17,7 @@ const readStored = (key, fallback) => {
     return fallback;
   }
 };
-const defaultClinic = { name: "Saravana Clinic", subtitle: "Care that puts you first", doctorName: "Saravana Dr", credentials: "", registrationNumber: "", phone: "", address: "" };
+const defaultClinic = { name: "Saravana Clinic", subtitle: "Care that puts you first", doctorName: "Saravana Dr", credentials: "", registrationNumber: "", phone: "6381650007", address: "No. 24, 2nd Main Road, Moogambikai Nagar, Nerkundram, Chennai - 107." };
 const loadClinic = () => {
   const saved = readStored("carenote-clinic", null);
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaultClinic;
@@ -26,6 +26,8 @@ const loadClinic = () => {
     ...saved,
     name: ["Your Clinic", "Saravana Dr Clinic"].includes(saved.name) ? defaultClinic.name : saved.name || defaultClinic.name,
     doctorName: saved.doctorName === "Saravana Dr Clinic" ? defaultClinic.doctorName : saved.doctorName || defaultClinic.doctorName,
+    phone: saved.phone || defaultClinic.phone,
+    address: saved.address || defaultClinic.address,
   };
 };
 const loadMedicines = () => {
@@ -314,7 +316,7 @@ function App() {
         {items.length ? <table className="print-table"><thead><tr><th>#</th><th>MEDICINE</th><th>MORNING</th><th>AFTERNOON</th><th>EVENING</th><th>NIGHT</th><th>INSTRUCTIONS</th></tr></thead><tbody>{items.map((item, index) => <tr key={item.id}><td>{index + 1}</td><td><strong>{item.name}</strong>{item.strength && <small>{item.strength} · {item.form}</small>}</td><td>{item.morning || "0"}</td><td>{item.afternoon || "0"}</td><td>{item.evening || "0"}</td><td>{item.night || "0"}</td><td>{item.instructions || "—"}{item.duration && <small>{item.duration}</small>}</td></tr>)}</tbody></table> : <p className="print-no-medicines">No medicines prescribed.</p>}
         {notes && <div className="print-notes"><strong>NOTES / ADVICE</strong><p>{notes}</p></div>}
         <div className="print-signature">{clinic.doctorName && <strong>{clinic.doctorName}</strong>}<div /><span>DOCTOR SIGNATURE</span></div>
-        <footer className="print-foot">{clinic.name}{clinic.phone && ` · ${clinic.phone}`}</footer>
+        <footer className="print-foot">{clinic.name}</footer>
       </section>
 
       {activeModal === "clinic" && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setActiveModal("")}><section className="modal"><div className="modal-heading"><div><div className="eyebrow">PERSONALIZE YOUR PRINT</div><h2>Clinic & doctor details</h2><p>These details appear in the prescription header.</p></div><button className="icon-button" onClick={() => setActiveModal("")}><Icon name="close" /></button></div><form onSubmit={saveClinic}><div className="form-grid"><Field label="Clinic name" className="span-2"><input value={clinic.name} onChange={(e) => setClinic({ ...clinic, name: e.target.value })} /></Field><Field label="Doctor name"><input placeholder="Dr. name" value={clinic.doctorName} onChange={(e) => setClinic({ ...clinic, doctorName: e.target.value })} /></Field><Field label="Qualifications"><input placeholder="e.g. MBBS, MD" value={clinic.credentials} onChange={(e) => setClinic({ ...clinic, credentials: e.target.value })} /></Field><Field label="Registration number"><input value={clinic.registrationNumber} onChange={(e) => setClinic({ ...clinic, registrationNumber: e.target.value })} /></Field><Field label="Tagline"><input value={clinic.subtitle} onChange={(e) => setClinic({ ...clinic, subtitle: e.target.value })} /></Field><Field label="Phone"><input type="tel" value={clinic.phone} onChange={(e) => setClinic({ ...clinic, phone: e.target.value })} /></Field><Field label="Address" className="span-2"><input value={clinic.address} onChange={(e) => setClinic({ ...clinic, address: e.target.value })} /></Field></div><div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setActiveModal("")}>Cancel</button><button type="submit" className="button button-primary">Save details</button></div></form></section></div>}
