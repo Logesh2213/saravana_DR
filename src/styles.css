@@ -326,8 +326,7 @@ button{cursor:pointer}
   .print-clinic-contact{display:grid;gap:4px;text-align:right;max-width:42%}
   .print-rule{height:1px;background:#9ba3b7;margin:12px 0 6px}
   .print-document-title{display:flex;justify-content:center;align-items:center;gap:7px;margin:7px 0 10px}
-  .print-document-title span{font:25px Georgia,serif;color:#172b78}
-  .print-document-title strong{font:700 11px Georgia,serif;letter-spacing:.5px}
+  .print-document-title strong{font:700 11px Georgia,serif;letter-spacing:.5px;text-transform:uppercase}
   .print-patient{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:8px 18px;padding:8px 10px;border-top:1px solid #9fa8b5;border-bottom:1px solid #9fa8b5}
   .print-patient>div{display:grid;grid-template-columns:auto 1fr;gap:7px}
   .print-patient .print-patient-address{grid-column:span 2}
@@ -335,7 +334,7 @@ button{cursor:pointer}
   .print-patient strong{font-size:8px;font-weight:400}
   .print-vitals{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:7px 10px;border-bottom:1px solid #c6ccd4;font-size:8px}
   .print-section{display:grid;grid-template-columns:145px 1fr;gap:10px;padding:7px 10px;border-bottom:1px solid #d6dae0;font-size:8px;white-space:pre-wrap}
-  .print-rx-title{margin:12px 0 5px;padding:0 4px;font-size:10px}
+  .print-medicine-title{margin:12px 0 5px;padding:0 4px;font-size:10px}
   .print-table{width:100%;border-collapse:collapse;table-layout:fixed}
   .print-table th{text-align:left;font-size:7px;letter-spacing:.2px;color:#303945;border-bottom:1px solid #8e98a4;padding:6px 4px}
   .print-table th:nth-child(1){width:5%}
