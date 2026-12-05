@@ -7,6 +7,7 @@ const today = () => {
 const createPatientVisit = () => ({ name: "", patientId: "", address: "", age: "", sex: "", phone: "", date: today(), bp: "", pulse: "", spo2: "", temperature: "", weight: "" });
 const removePackPrice = (details = "") => details.replace(/\s*·\s*Pack total ₹[\d,.]+/i, "");
 const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const medicineForms = ["Tablet", "Capsule", "Syrup", "Injection", "IV fluid", "Drops", "Respule", "Lotion", "Gargle", "Powder", "Gel", "Ointment", "Cream", "Surgical", "Service", "Other"];
 const readStored = (key, fallback) => {
   try {
     const saved = localStorage.getItem(key);
@@ -42,6 +43,7 @@ const loadMedicines = () => {
 function Icon({ name, size = 18 }) {
   const paths = {
     plus: <><path d="M12 5v14M5 12h14" /></>,
+    medicine: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8v8M8 12h8" /></>,
     search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
     print: <><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /><path d="M18 12h.01" /></>,
     trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6" /><path d="M10 11v5m4-5v5" /></>,
@@ -68,7 +70,10 @@ function App() {
   const [items, setItems] = useState([]);
   const [query, setQuery] = useState("");
   const [activeModal, setActiveModal] = useState("");
+  const [activeScreen, setActiveScreen] = useState("consultation");
   const [draftMedicine, setDraftMedicine] = useState({ name: "", details: "", category: medicineCategories[0], form: "Tablet", price: "" });
+  const [isAddingMedicine, setIsAddingMedicine] = useState(false);
+  const [editingMedicine, setEditingMedicine] = useState(null);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogCategory, setCatalogCategory] = useState("");
   const [notice, setNotice] = useState("");
@@ -97,7 +102,28 @@ function App() {
     if (!draftMedicine.name.trim()) return;
     persistMedicines([...medicines, { ...draftMedicine, name: draftMedicine.name.trim(), price: draftMedicine.price === "" ? "" : Number(draftMedicine.price), id: makeId() }]);
     setDraftMedicine({ name: "", details: "", category: medicineCategories[0], form: "Tablet", price: "" });
+    setIsAddingMedicine(false);
+  };
+  const openMedicineManager = (addItem = false) => {
+    setActiveScreen("medicines");
     setActiveModal("");
+    if (addItem) {
+      setDraftMedicine({ name: "", details: "", category: medicineCategories[0], form: "Tablet", price: "" });
+      setIsAddingMedicine(true);
+    }
+  };
+  const saveEditedMedicine = (event) => {
+    event.preventDefault();
+    if (!editingMedicine?.name.trim()) return;
+    const previousMedicine = medicines.find((medicine) => medicine.id === editingMedicine.id);
+    const updatedMedicine = {
+      ...editingMedicine,
+      name: editingMedicine.name.trim(),
+      price: editingMedicine.price === "" ? "" : Number(editingMedicine.price),
+    };
+    if (previousMedicine && String(previousMedicine.price ?? "") !== String(editingMedicine.price ?? "")) delete updatedMedicine.priceNote;
+    persistMedicines(medicines.map((medicine) => medicine.id === updatedMedicine.id ? updatedMedicine : medicine));
+    setEditingMedicine(null);
   };
   const saveClinic = (event) => {
     event.preventDefault();
@@ -129,7 +155,8 @@ function App() {
           <div><strong>{clinic.name}</strong><span>CLINIC DESK</span></div>
         </div>
         <div className="side-label">WORKSPACE</div>
-        <button className="nav-item active"><span className="nav-icon"><Icon name="plus" /></span> New consultation <span className="nav-dot" /></button>
+        <button className={`nav-item ${activeScreen === "consultation" ? "active" : ""}`} aria-current={activeScreen === "consultation" ? "page" : undefined} onClick={() => setActiveScreen("consultation")}><span className="nav-icon"><Icon name="plus" /></span> New consultation {activeScreen === "consultation" && <span className="nav-dot" />}</button>
+        <button className={`nav-item ${activeScreen === "medicines" ? "active" : ""}`} aria-current={activeScreen === "medicines" ? "page" : undefined} onClick={() => setActiveScreen("medicines")}><span className="nav-icon"><Icon name="medicine" /></span> Medicines & items {activeScreen === "medicines" && <span className="nav-dot" />}</button>
         <div className="sidebar-bottom">
           <div className="secure-card">
             <div className="secure-icon"><Icon name="check" size={16} /></div>
@@ -146,12 +173,58 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="mobile-brand"><img src="/clinic-logo.png" alt="" /><strong>{clinic.name}</strong></div>
-          <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>New consultation</strong></div>
-          <button className="date-chip" onClick={() => document.getElementById("visit-date")?.showPicker?.()}><Icon name="calendar" size={16} /> {new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</button>
+          <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>{activeScreen === "medicines" ? "Medicines & items" : "New consultation"}</strong></div>
+          {activeScreen === "consultation" && <button className="date-chip" onClick={() => document.getElementById("visit-date")?.showPicker?.()}><Icon name="calendar" size={16} /> {new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</button>}
           <button className="mobile-settings" aria-label="Open clinic settings" onClick={() => setActiveModal("clinic")}><span className="profile-avatar">SD</span><span>Settings</span></button>
         </header>
 
-        <div className="content">
+        <nav className="mobile-screen-nav" aria-label="Main screens">
+          <button className={activeScreen === "consultation" ? "active" : ""} onClick={() => setActiveScreen("consultation")}>New consultation</button>
+          <button className={activeScreen === "medicines" ? "active" : ""} onClick={() => setActiveScreen("medicines")}>Medicines & items</button>
+        </nav>
+
+        {activeScreen === "medicines" ? <div className="content">
+          <div className="page-heading">
+            <div><div className="eyebrow"><span className="live-dot" /> CLINIC CATALOG</div><h1>Medicines & items</h1><p>Add tablets, injections, and clinic supplies. Update prices whenever they change.</p></div>
+            <button className="button button-primary" onClick={() => { setEditingMedicine(null); setIsAddingMedicine(true); setDraftMedicine({ name: "", details: "", category: medicineCategories[0], form: "Tablet", price: "" }); }}><Icon name="plus" size={16} /> Add item</button>
+          </div>
+
+          {isAddingMedicine && <section className="card inventory-add-card">
+            <div className="inventory-card-heading"><div><h2>Add a medicine or item</h2><p>Enter the item details and its current unit price.</p></div><button className="icon-button" aria-label="Cancel adding item" onClick={() => setIsAddingMedicine(false)}><Icon name="close" /></button></div>
+            <form className="inventory-add-form" onSubmit={saveMedicine}>
+              <Field label="Medicine / item name *"><input autoFocus required pattern=".*\S.*" title="Enter a medicine or item name." placeholder="e.g. Paracetamol 500 mg" value={draftMedicine.name} onChange={(e) => setDraftMedicine({ ...draftMedicine, name: e.target.value })} /></Field>
+              <Field label="Details / packing / composition"><input placeholder="e.g. pack of 10" value={draftMedicine.details} onChange={(e) => setDraftMedicine({ ...draftMedicine, details: e.target.value })} /></Field>
+              <Field label="Category"><select value={draftMedicine.category} onChange={(e) => setDraftMedicine({ ...draftMedicine, category: e.target.value })}>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select></Field>
+              <Field label="Item form"><select value={draftMedicine.form} onChange={(e) => setDraftMedicine({ ...draftMedicine, form: e.target.value })}>{medicineForms.map((form) => <option key={form}>{form}</option>)}</select></Field>
+              <Field label="Unit price (₹)"><input type="number" min="0" step="0.01" placeholder="Not set" value={draftMedicine.price} onChange={(e) => setDraftMedicine({ ...draftMedicine, price: e.target.value })} /></Field>
+              <div className="inventory-form-actions"><button type="button" className="button button-quiet" onClick={() => setIsAddingMedicine(false)}>Cancel</button><button type="submit" className="button button-primary"><Icon name="check" size={16} /> Save item</button></div>
+            </form>
+          </section>}
+
+          <section className="card inventory-card">
+            <div className="inventory-toolbar">
+              <label className="catalog-search"><Icon name="search" size={16} /><input placeholder="Search tablets, injections, supplies..." value={catalogQuery} onChange={(e) => setCatalogQuery(e.target.value)} /></label>
+              <select aria-label="Filter by category" value={catalogCategory} onChange={(e) => setCatalogCategory(e.target.value)}><option value="">All categories</option>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select>
+              <span className="inventory-count">{filteredCatalog.length} items</span>
+            </div>
+            <div className="inventory-list">
+              <div className="inventory-list-heading"><span>ITEM</span><span>CATEGORY</span><span>FORM</span><span>UNIT PRICE</span><span>ACTION</span></div>
+              {filteredCatalog.length ? filteredCatalog.map((medicine) => editingMedicine?.id === medicine.id ? <form className="inventory-row inventory-edit-row" key={medicine.id} onSubmit={saveEditedMedicine}>
+                <div className="inventory-edit-item"><input aria-label="Medicine or item name" required pattern=".*\S.*" title="Enter a medicine or item name." value={editingMedicine.name} onChange={(e) => setEditingMedicine({ ...editingMedicine, name: e.target.value })} /><input className="inventory-edit-details" aria-label="Medicine details or packing" placeholder="Details / packing / composition" value={editingMedicine.details || editingMedicine.strength || ""} onChange={(e) => setEditingMedicine({ ...editingMedicine, details: e.target.value })} /></div>
+                <select aria-label="Medicine category" value={editingMedicine.category || medicineCategories[0]} onChange={(e) => setEditingMedicine({ ...editingMedicine, category: e.target.value })}>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select>
+                <select aria-label="Medicine form" value={editingMedicine.form} onChange={(e) => setEditingMedicine({ ...editingMedicine, form: e.target.value })}>{medicineForms.map((form) => <option key={form}>{form}</option>)}</select>
+                <label className="inventory-row-price"><span>₹</span><input aria-label="Unit price" type="number" min="0" step="0.01" placeholder="Not set" value={editingMedicine.price ?? ""} onChange={(e) => setEditingMedicine({ ...editingMedicine, price: e.target.value })} /></label>
+                <div className="inventory-row-actions"><button className="button button-primary" type="submit">Save</button><button className="button button-quiet" type="button" onClick={() => setEditingMedicine(null)}>Cancel</button></div>
+              </form> : <div className="inventory-row" key={medicine.id}>
+                <div className="inventory-item-name"><strong>{medicine.name}</strong><small>{medicine.details || medicine.strength || medicine.form}</small></div>
+                <span className="inventory-category">{medicine.category}</span><span className="inventory-form">{medicine.form}</span>
+                <strong className="inventory-item-price">{medicine.price === "" || medicine.price == null ? "Not set" : `₹${Number(medicine.price).toFixed(2)}`}</strong>
+                <div className="inventory-row-actions"><button className="button button-quiet inventory-edit-button" onClick={() => { setIsAddingMedicine(false); setEditingMedicine({ ...medicine, price: medicine.price ?? "" }); }}>Edit</button><button className="icon-button delete-button" aria-label={`Delete ${medicine.name}`} onClick={() => persistMedicines(medicines.filter((entry) => entry.id !== medicine.id))}><Icon name="trash" size={16} /></button></div>
+              </div>) : <div className="catalog-empty">{medicines.length ? "No items match these filters." : "Your medicine list is empty. Add an item to get started."}</div>}
+            </div>
+          </section>
+          <footer className="app-footer"><span>{clinic.name} Desk <span className="footer-separator">·</span> Catalog changes are saved on this device</span><span>Prices are not shown on prescriptions</span></footer>
+        </div> : <div className="content">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="live-dot" /> PATIENT VISIT</div><h1>New consultation</h1><p>Record patient details and prepare a prescription.</p></div>
             <button className="button button-quiet" onClick={startNewVisit}>Clear form</button>
@@ -182,11 +255,11 @@ function App() {
               </section>
 
               <section className="card prescription-card">
-                <div className="card-heading"><div className="section-icon lavender"><span>02</span></div><div><h2>Prescription</h2><p>Choose medicines and add instructions</p></div><button className="text-button" onClick={() => setActiveModal("medicines")}><span>Manage medicines</span><Icon name="arrow" size={15} /></button></div>
+                <div className="card-heading"><div className="section-icon lavender"><span>02</span></div><div><h2>Prescription</h2><p>Choose medicines and add instructions</p></div><button className="text-button" onClick={() => openMedicineManager()}><span>Manage medicines</span><Icon name="arrow" size={15} /></button></div>
                 <div className="medicine-search-wrap">
                   <Icon name="search" size={18} />
                   <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search medicines by name or strength..." />
-                  <button className="add-medicine-button" onClick={() => setActiveModal("add-medicine")}><Icon name="plus" size={16} /><span>Add new</span></button>
+                  <button className="add-medicine-button" onClick={() => openMedicineManager(true)}><Icon name="plus" size={16} /><span>Add new</span></button>
                   {query && <div className="search-results">{filteredMedicines.length ? filteredMedicines.map((medicine) => <button key={medicine.id} onClick={() => addMedicine(medicine)}><span className="medicine-result-icon">Rx</span><span className="result-main"><strong>{medicine.name}</strong><small>{medicine.details || medicine.strength || medicine.category} · {medicine.form}{medicine.priceNote ? ` · ${medicine.priceNote}` : ""}</small></span><span className="result-price">{medicine.price === "" ? "No price" : `₹${Number(medicine.price).toFixed(2)}`}</span><Icon name="plus" size={16} /></button>) : <div className="no-results">No matches. Use “Add new” to create a medicine.</div>}</div>}
                 </div>
                 {items.length === 0 ? <div className="empty-prescription"><div className="empty-icon"><span>Rx</span></div><strong>No medicines added yet</strong><p>Search your medicine list above to add items to this prescription.</p></div> : <div className="prescription-table-wrap"><table className="prescription-table"><thead><tr><th>MEDICINE & DOSE SCHEDULE</th><th>QTY</th><th>PRICE</th><th></th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><div className="prescription-medicine"><span className="medicine-pill">Rx</span><div><strong>{item.name}</strong><small>{item.strength} · {item.form}</small><div className="dose-schedule-inputs">{[["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ["night", "Night"]].map(([key, label]) => <label key={key}><span>{label}</span><input aria-label={`${item.name} ${label} dose`} type="number" min="0" step="0.5" value={item[key]} onChange={(e) => updateItem(item.id, key, e.target.value)} /></label>)}</div><div className="instruction-fields"><input aria-label={`${item.name} instructions`} placeholder="Instructions (e.g. after food)" value={item.instructions} onChange={(e) => updateItem(item.id, "instructions", e.target.value)} /><input aria-label={`${item.name} duration`} placeholder="Duration (e.g. 30 days)" value={item.duration} onChange={(e) => updateItem(item.id, "duration", e.target.value)} /></div></div></div></td><td><input className="table-input quantity-input" type="number" min="1" value={item.quantity} onChange={(e) => updateItem(item.id, "quantity", e.target.value)} /></td><td><div className="price-edit"><span>₹</span><input className="table-input" type="number" min="0" step="0.01" value={item.price} onChange={(e) => updateItem(item.id, "price", e.target.value)} /></div></td><td><button className="icon-button delete-button" aria-label={`Remove ${item.name}`} onClick={() => setItems(items.filter((line) => line.id !== item.id))}><Icon name="trash" size={16} /></button></td></tr>)}</tbody></table><button className="add-another" onClick={() => document.querySelector(".medicine-search-wrap input")?.focus()}><Icon name="plus" size={15} /> Add another medicine</button></div>}
@@ -199,12 +272,12 @@ function App() {
 
             <aside className="right-column">
               <section className="card summary-card"><div className="summary-top"><div><div className="summary-label">VISIT SUMMARY</div><h2>Ready to review</h2></div><div className="summary-check"><Icon name="check" size={18} /></div></div><div className="summary-progress"><div className={patient.name ? "complete" : ""}><span>{patient.name ? <Icon name="check" size={11} /> : "1"}</span><small>Patient</small></div><i className={patient.name ? "complete" : ""} /><div className={items.length ? "complete" : ""}><span>{items.length ? <Icon name="check" size={11} /> : "2"}</span><small>Prescription</small></div><i className={items.length ? "complete" : ""} /><div><span>3</span><small>Print</small></div></div><div className="summary-details"><div><span>Patient</span><strong>{patient.name || "Not added yet"}</strong></div><div><span>Visit date</span><strong>{patient.date ? new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div><div><span>Medicines</span><strong>{items.length} {items.length === 1 ? "item" : "items"}</strong></div></div><div className="summary-total"><span>Estimated total</span><strong>₹{total.toFixed(2)}</strong></div>{notice && <p className="notice">{notice}</p>}<button className="button button-primary print-button" onClick={printPrescription}><Icon name="print" size={17} /> Print prescription <span className="button-shortcut">↗</span></button><p className="print-hint">Review the details before printing for your patient.</p></section>
-              <section className="tip-card"><div className="tip-sparkle">✳</div><div><strong>A note for your workflow</strong><p>Medicine names and prices can be updated any time from <button onClick={() => setActiveModal("medicines")}>Manage medicines</button>.</p></div></section>
+              <section className="tip-card"><div className="tip-sparkle">✳</div><div><strong>A note for your workflow</strong><p>Medicine names and prices can be updated any time from <button onClick={() => openMedicineManager()}>Manage medicines</button>.</p></div></section>
               <div className="privacy-note"><span className="privacy-dot" /> Your visit stays in this browser. No patient data is sent to a server.</div>
             </aside>
           </div>
           <footer className="app-footer"><span>{clinic.name} Desk <span className="footer-separator">·</span> A simple tool for better care</span><span>Prescription date is editable</span></footer>
-        </div>
+        </div>}
       </main>
 
       <section className="print-only print-sheet">
@@ -242,10 +315,6 @@ function App() {
         <div className="print-signature">{clinic.doctorName && <strong>{clinic.doctorName}</strong>}<div /><span>DOCTOR SIGNATURE</span></div>
         <footer className="print-foot">{clinic.name}{clinic.phone && ` · ${clinic.phone}`}</footer>
       </section>
-
-      {activeModal === "add-medicine" && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setActiveModal("")}><section className="modal"><div className="modal-heading"><div><div className="eyebrow">MEDICINE CATALOG</div><h2>Add a medicine</h2><p>Add an item to your clinic's medicine list.</p></div><button className="icon-button" onClick={() => setActiveModal("")}><Icon name="close" /></button></div><form onSubmit={saveMedicine}><div className="form-grid"><Field label="Medicine / item name *" className="span-2"><input autoFocus required placeholder="e.g. Paracetamol" value={draftMedicine.name} onChange={(e) => setDraftMedicine({ ...draftMedicine, name: e.target.value })} /></Field><Field label="Details / packing / composition" className="span-2"><input placeholder="e.g. 500 mg · pack of 10" value={draftMedicine.details} onChange={(e) => setDraftMedicine({ ...draftMedicine, details: e.target.value })} /></Field><Field label="Category"><select value={draftMedicine.category} onChange={(e) => setDraftMedicine({ ...draftMedicine, category: e.target.value })}>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select></Field><Field label="Item form"><select value={draftMedicine.form} onChange={(e) => setDraftMedicine({ ...draftMedicine, form: e.target.value })}><option>Tablet</option><option>Capsule</option><option>Syrup</option><option>Injection</option><option>IV fluid</option><option>Drops</option><option>Respule</option><option>Lotion</option><option>Gargle</option><option>Powder</option><option>Gel</option><option>Ointment</option><option>Cream</option><option>Surgical</option><option>Service</option><option>Other</option></select></Field><Field label="Unit price (₹)"><input type="number" min="0" step="0.01" placeholder="Not set" value={draftMedicine.price} onChange={(e) => setDraftMedicine({ ...draftMedicine, price: e.target.value })} /></Field></div><div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setActiveModal("")}>Cancel</button><button type="submit" className="button button-primary"><Icon name="plus" size={16} /> Add item</button></div></form></section></div>}
-
-      {activeModal === "medicines" && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setActiveModal("")}><section className="modal catalog-modal"><div className="modal-heading"><div><div className="eyebrow">CLINIC SETTINGS</div><h2>Medicine & item list</h2><p>Edit names, details, categories, and prices whenever you need.</p></div><button className="icon-button" onClick={() => setActiveModal("")}><Icon name="close" /></button></div><div className="catalog-filters"><label className="catalog-search"><Icon name="search" size={16} /><input placeholder="Search items..." value={catalogQuery} onChange={(e) => setCatalogQuery(e.target.value)} /></label><select aria-label="Filter by category" value={catalogCategory} onChange={(e) => setCatalogCategory(e.target.value)}><option value="">All categories</option>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select></div><div className="catalog-list">{filteredCatalog.length ? filteredCatalog.map((medicine) => <div className="catalog-row" key={medicine.id}><div className="catalog-edit-fields"><input aria-label={`${medicine.name} item name`} value={medicine.name} onChange={(e) => persistMedicines(medicines.map((entry) => entry.id === medicine.id ? { ...entry, name: e.target.value } : entry))} /><input aria-label={`${medicine.name} details`} placeholder="Details / packing / composition" value={medicine.details || medicine.strength || ""} onChange={(e) => persistMedicines(medicines.map((entry) => entry.id === medicine.id ? { ...entry, details: e.target.value } : entry))} /><select aria-label={`${medicine.name} category`} value={medicine.category || medicineCategories[0]} onChange={(e) => persistMedicines(medicines.map((entry) => entry.id === medicine.id ? { ...entry, category: e.target.value } : entry))}>{medicineCategories.map((category) => <option key={category}>{category}</option>)}</select></div><label className="catalog-price"><span>₹</span><input aria-label={`${medicine.name} price`} type="number" min="0" step="0.01" placeholder="Not set" value={medicine.price ?? ""} onChange={(e) => persistMedicines(medicines.map((entry) => entry.id === medicine.id ? { ...entry, price: e.target.value } : entry))} /></label><button className="icon-button delete-button" aria-label={`Delete ${medicine.name}`} onClick={() => persistMedicines(medicines.filter((entry) => entry.id !== medicine.id))}><Icon name="trash" size={16} /></button></div>) : <div className="catalog-empty">{medicines.length ? "No items match these filters." : "Your medicine list is empty. Add an item to get started."}</div>}</div><div className="modal-actions"><button className="button button-quiet" onClick={() => { setActiveModal("add-medicine"); }}>+ Add item</button><button className="button button-primary" onClick={() => setActiveModal("")}>Done</button></div></section></div>}
 
       {activeModal === "clinic" && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setActiveModal("")}><section className="modal"><div className="modal-heading"><div><div className="eyebrow">PERSONALIZE YOUR PRINT</div><h2>Clinic & doctor details</h2><p>These details appear in the prescription header.</p></div><button className="icon-button" onClick={() => setActiveModal("")}><Icon name="close" /></button></div><form onSubmit={saveClinic}><div className="form-grid"><Field label="Clinic name" className="span-2"><input value={clinic.name} onChange={(e) => setClinic({ ...clinic, name: e.target.value })} /></Field><Field label="Doctor name"><input placeholder="Dr. name" value={clinic.doctorName} onChange={(e) => setClinic({ ...clinic, doctorName: e.target.value })} /></Field><Field label="Qualifications"><input placeholder="e.g. MBBS, MD" value={clinic.credentials} onChange={(e) => setClinic({ ...clinic, credentials: e.target.value })} /></Field><Field label="Registration number"><input value={clinic.registrationNumber} onChange={(e) => setClinic({ ...clinic, registrationNumber: e.target.value })} /></Field><Field label="Tagline"><input value={clinic.subtitle} onChange={(e) => setClinic({ ...clinic, subtitle: e.target.value })} /></Field><Field label="Phone"><input type="tel" value={clinic.phone} onChange={(e) => setClinic({ ...clinic, phone: e.target.value })} /></Field><Field label="Address" className="span-2"><input value={clinic.address} onChange={(e) => setClinic({ ...clinic, address: e.target.value })} /></Field></div><div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setActiveModal("")}>Cancel</button><button type="submit" className="button button-primary">Save details</button></div></form></section></div>}
     </div>

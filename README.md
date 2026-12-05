@@ -1,6 +1,6 @@
 # Saravana Clinic Desk
 
-A React clinic visit and prescription app with an editable medicine catalog and a patient-friendly print layout.
+A React clinic visit and prescription app with a dedicated medicine and clinic-items screen for adding items, editing prices, and a patient-friendly print layout.
 
 ## Run locally
 
