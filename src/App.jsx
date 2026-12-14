@@ -7,8 +7,80 @@ const today = () => {
 const createPatientVisit = () => ({ name: "", patientId: "", address: "", age: "", sex: "", phone: "", date: today(), bp: "", pulse: "", spo2: "", temperature: "", weight: "" });
 const removePackPrice = (details = "") => details.replace(/\s*·\s*Pack total ₹[\d,.]+/i, "");
 const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const getDurationDays = (duration = "") => {
+  const text = String(duration).trim().toLowerCase();
+  if (!text) return 1;
+  const match = text.match(/(\d+(?:\.\d+)?)\s*(day|days|d|week|weeks|wk)?/);
+  if (!match) return 1;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  if (["week", "weeks", "wk"].includes(match[2])) return value * 7;
+  return value;
+};
+const getItemQuantity = (item) => Number(item.quantity || 0) * getDurationDays(item.duration);
+const patientRecordsKey = "carenote-patient-visits";
+const doctorEmail = "logesh.b2213@gmail.com";
 const medicineForms = ["Tablet", "Capsule", "Syrup", "Injection", "IV fluid", "Drops", "Respule", "Lotion", "Gargle", "Powder", "Gel", "Ointment", "Cream", "Surgical", "Service", "Other"];
 const doctorMark = (name) => name.trim().split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "DR";
+const loadPatientRecords = () => {
+  let saved;
+  try {
+    saved = localStorage.getItem(patientRecordsKey);
+  } catch {
+    throw new Error("Patient records cannot be read from this browser. Check the browser's storage settings.");
+  }
+  if (!saved) return [];
+  try {
+    const records = JSON.parse(saved);
+    if (!Array.isArray(records) || records.some((record) => !record || typeof record !== "object" || !record.patient || !Array.isArray(record.items))) {
+      throw new Error("Invalid patient records");
+    }
+    return records;
+  } catch {
+    throw new Error("Saved patient records could not be read. They have not been overwritten.");
+  }
+};
+const csvCell = (value) => {
+  const text = String(value ?? "");
+  const safeText = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+};
+const patientRecordsCsv = (records) => {
+  const headings = ["Saved at", "Visit date", "Patient ID", "Patient name", "Age", "Sex", "Phone", "Address", "Blood pressure", "Pulse", "SpO2", "Temperature (C)", "Weight (kg)", "Diagnosis", "Investigations", "Medicines and dosage", "Additional instructions", "Estimated total (INR)", "Doctor", "Clinic"];
+  const rows = records.map((record) => {
+    const { patient } = record;
+    const medicines = record.items.map((item) => [
+      `${item.name}${item.strength ? ` (${item.strength})` : ""}${item.form ? ` - ${item.form}` : ""}`,
+      `Qty: ${item.quantity || 1}`,
+      `Morning: ${item.morning || "0"}, Afternoon: ${item.afternoon || "0"}, Evening: ${item.evening || "0"}, Night: ${item.night || "0"}`,
+      item.instructions,
+      item.duration,
+    ].filter(Boolean).join("; ")).join(" | ");
+    return [
+      record.savedAt ? new Date(record.savedAt).toLocaleString() : "",
+      patient.date,
+      patient.patientId,
+      patient.name,
+      patient.age,
+      patient.sex,
+      patient.phone,
+      patient.address,
+      patient.bp,
+      patient.pulse,
+      patient.spo2,
+      patient.temperature,
+      patient.weight,
+      record.diagnosis,
+      record.investigations,
+      medicines,
+      record.notes,
+      record.total,
+      record.doctorName,
+      record.clinicName,
+    ];
+  });
+  return `\uFEFF${[headings, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+};
 const readStored = (key, fallback) => {
   try {
     const saved = localStorage.getItem(key);
@@ -63,10 +135,72 @@ function Field({ label, children, className = "" }) {
   return <label className={`field ${className}`}><span className="field-label">{label}</span>{children}</label>;
 }
 
+function PatientRecords({ records, error, notice, todayRecordCount, onExport, onEmail }) {
+  const sortedRecords = [...records].sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+  return <div className="content">
+    <div className="page-heading">
+      <div><div className="eyebrow"><span className="live-dot" /> LOCAL VISIT REGISTER</div><h1>Patient records</h1><p>Saved visits on this device, including medicines and dosage details.</p></div>
+    </div>
+    <section className="card records-card">
+      <div className="records-toolbar">
+        <div className="records-count"><strong>{records.length} saved {records.length === 1 ? "visit" : "visits"}</strong><span>{todayRecordCount} today</span></div>
+        <div className="records-actions">
+          <button className="button button-primary" onClick={onExport} disabled={Boolean(error)}>Download CSV for Excel</button>
+          <a className="button button-quiet" href={`mailto:${doctorEmail}?subject=${encodeURIComponent("Clinic patient visit register")}&body=${encodeURIComponent("Please find attached the cumulative patient visit register. Attach the CSV file downloaded from the clinic app before sending.")}`} onClick={onEmail} aria-disabled={Boolean(error)}>Download + email doctor</a>
+        </div>
+      </div>
+      {error && <p className="notice" role="alert">{error}</p>}
+      {notice && <p className="records-notice" role="status">{notice}</p>}
+      {sortedRecords.length ? <div className="visit-history-list">
+        {sortedRecords.map((record) => {
+          const patient = record.patient;
+          return <details className="saved-visit" key={record.id}>
+            <summary>
+              <span><strong>{patient.name || "Unnamed patient"}</strong><small>{patient.date || "No visit date"}{patient.patientId ? ` · ID ${patient.patientId}` : ""} · {record.items.length} {record.items.length === 1 ? "medicine" : "medicines"}</small></span>
+              <span className="visit-expand">View details</span>
+            </summary>
+            <div className="saved-visit-details">
+              <dl className="visit-detail-grid">
+                <div><dt>Patient ID</dt><dd>{patient.patientId || "—"}</dd></div>
+                <div><dt>Age / sex</dt><dd>{[patient.age ? `${patient.age} years` : "", patient.sex].filter(Boolean).join(" / ") || "—"}</dd></div>
+                <div><dt>Phone</dt><dd>{patient.phone || "—"}</dd></div>
+                <div><dt>Address</dt><dd>{patient.address || "—"}</dd></div>
+                <div><dt>Blood pressure</dt><dd>{patient.bp || "—"}</dd></div>
+                <div><dt>Pulse / SpO₂</dt><dd>{[patient.pulse && `${patient.pulse} bpm`, patient.spo2 && `${patient.spo2}%`].filter(Boolean).join(" / ") || "—"}</dd></div>
+                <div><dt>Temperature / weight</dt><dd>{[patient.temperature && `${patient.temperature} °C`, patient.weight && `${patient.weight} kg`].filter(Boolean).join(" / ") || "—"}</dd></div>
+                <div><dt>Diagnosis</dt><dd>{record.diagnosis || "—"}</dd></div>
+                <div><dt>Investigations</dt><dd>{record.investigations || "—"}</dd></div>
+                <div><dt>Additional instructions</dt><dd>{record.notes || "—"}</dd></div>
+              </dl>
+              <strong className="visit-medicine-heading">Medicines & dosage</strong>
+              {record.items.length ? <ul className="visit-medicine-list">{record.items.map((item) => <li key={item.id}>
+                <strong>{item.name}{item.strength ? ` · ${item.strength}` : ""}</strong>
+                <span>Qty {item.quantity || 1} · Morning {item.morning || "0"}, afternoon {item.afternoon || "0"}, evening {item.evening || "0"}, night {item.night || "0"}</span>
+                {(item.instructions || item.duration) && <small>{[item.instructions, item.duration].filter(Boolean).join(" · ")}</small>}
+              </li>)}</ul> : <p className="records-empty-medicines">No medicines recorded.</p>}
+              <div className="visit-record-footer"><span>Saved {record.savedAt ? new Date(record.savedAt).toLocaleString() : "—"}</span><strong>Estimated total: ₹{Number(record.total || 0).toFixed(2)}</strong></div>
+            </div>
+          </details>;
+        })}
+      </div> : <div className="records-empty">No patient visits saved yet. Complete a consultation and choose <strong>Print prescription</strong> to save it.</div>}
+      <p className="records-info">The register download contains all saved visits and opens in Excel. The email button downloads the file and opens a draft addressed to the doctor; attach the downloaded CSV manually before sending. Records stay in this browser and are not encrypted or backed up automatically.</p>
+    </section>
+    <footer className="app-footer"><span>Stored only in this browser on this device</span><span>Export regularly and protect access to this computer</span></footer>
+  </div>;
+}
+
 function App() {
   const [medicines, setMedicines] = useState(loadMedicines);
   const [clinic, setClinic] = useState(loadClinic);
   const [patient, setPatient] = useState(createPatientVisit);
+  const [patientRecordState, setPatientRecordState] = useState(() => {
+    try {
+      return { records: loadPatientRecords(), error: "" };
+    } catch (error) {
+      return { records: [], error: error.message };
+    }
+  });
+  const [savedVisitId, setSavedVisitId] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
   const [investigations, setInvestigations] = useState("");
   const [notes, setNotes] = useState("");
@@ -81,9 +215,11 @@ function App() {
   const [catalogCategory, setCatalogCategory] = useState("");
   const [notice, setNotice] = useState("");
 
+  const patientRecords = patientRecordState.records;
+  const todayRecordCount = patientRecords.filter((record) => record.patient.date === today()).length;
   const filteredMedicines = useMemo(() => medicines.filter((medicine) => `${medicine.name} ${medicine.details || medicine.strength || ""} ${medicine.form} ${medicine.category || ""}`.toLowerCase().includes(query.toLowerCase())), [medicines, query]);
   const filteredCatalog = useMemo(() => medicines.filter((medicine) => (!catalogCategory || medicine.category === catalogCategory) && `${medicine.name} ${medicine.details || medicine.strength || ""} ${medicine.form} ${medicine.category || ""}`.toLowerCase().includes(catalogQuery.toLowerCase())), [medicines, catalogCategory, catalogQuery]);
-  const total = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  const total = items.reduce((sum, item) => sum + Number(item.price || 0) * getItemQuantity(item), 0);
 
   const updatePatient = (key, value) => setPatient((current) => ({ ...current, [key]: value }));
   const persistMedicines = (next) => {
@@ -135,18 +271,84 @@ function App() {
   };
   const startNewVisit = () => {
     setPatient(createPatientVisit());
+    setSavedVisitId("");
     setDiagnosis("");
     setInvestigations("");
     setNotes("");
     setItems([]);
     setNotice("");
   };
+  const saveVisit = () => {
+    if (patientRecordState.error) {
+      setNotice(patientRecordState.error);
+      return false;
+    }
+    const record = {
+      id: savedVisitId || makeId(),
+      savedAt: new Date().toISOString(),
+      patient: { ...patient },
+      diagnosis,
+      investigations,
+      notes,
+      items: items.map((item) => ({ ...item, quantity: getItemQuantity(item) })),
+      total,
+      doctorName: clinic.doctorName || clinic.name,
+      clinicName: clinic.name,
+    };
+    const existing = patientRecords.some((savedRecord) => savedRecord.id === record.id);
+    const nextRecords = existing
+      ? patientRecords.map((savedRecord) => savedRecord.id === record.id ? record : savedRecord)
+      : [...patientRecords, record];
+    try {
+      localStorage.setItem(patientRecordsKey, JSON.stringify(nextRecords));
+      setPatientRecordState({ records: nextRecords, error: "" });
+      setSavedVisitId(record.id);
+      setNotice("Visit saved on this device. Continue in the print dialog.");
+      return true;
+    } catch {
+      setNotice("The visit could not be saved in this browser. Check available storage; the prescription was not printed.");
+      return false;
+    }
+  };
+  const downloadVisitRegister = () => {
+    if (patientRecordState.error) {
+      setNotice(patientRecordState.error);
+      return false;
+    }
+    if (!patientRecords.length) {
+      setNotice("There are no saved visits to export yet.");
+      return false;
+    }
+    try {
+      const file = new Blob([patientRecordsCsv(patientRecords)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `saravana-clinic-visit-register-${today()}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice("The complete visit register was downloaded. It includes all saved dates and opens in Excel.");
+      return true;
+    } catch {
+      setNotice("The visit register could not be exported. Check browser download permissions and try again.");
+      return false;
+    }
+  };
+  const downloadAndDraftEmail = (event) => {
+    if (!downloadVisitRegister()) {
+      event.preventDefault();
+      return;
+    }
+    setNotice("Register downloaded. Attach the CSV file to the email draft before sending.");
+  };
   const printPrescription = () => {
     if (!patient.name.trim()) {
       setNotice("Add the patient's name before printing.");
       return;
     }
-    setNotice("");
+    if (!saveVisit()) return;
     window.print();
   };
 
@@ -159,6 +361,7 @@ function App() {
         </div>
         <div className="side-label">WORKSPACE</div>
         <button className={`nav-item ${activeScreen === "consultation" ? "active" : ""}`} aria-current={activeScreen === "consultation" ? "page" : undefined} onClick={() => setActiveScreen("consultation")}><span className="nav-icon"><Icon name="plus" /></span> New consultation {activeScreen === "consultation" && <span className="nav-dot" />}</button>
+        <button className={`nav-item ${activeScreen === "visits" ? "active" : ""}`} aria-current={activeScreen === "visits" ? "page" : undefined} onClick={() => setActiveScreen("visits")}><span className="nav-icon"><Icon name="calendar" /></span> Patient records {activeScreen === "visits" && <span className="nav-dot" />}</button>
         <button className={`nav-item ${activeScreen === "medicines" ? "active" : ""}`} aria-current={activeScreen === "medicines" ? "page" : undefined} onClick={() => setActiveScreen("medicines")}><span className="nav-icon"><Icon name="medicine" /></span> Medicines & items {activeScreen === "medicines" && <span className="nav-dot" />}</button>
         <div className="sidebar-bottom">
           <div className="secure-card">
@@ -176,13 +379,14 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="mobile-brand"><img src="/clinic-logo.png" alt="" /><strong>{clinic.name}</strong></div>
-          <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>{activeScreen === "medicines" ? "Medicines & items" : "New consultation"}</strong></div>
+          <div className="breadcrumb"><span>Workspace</span><Icon name="arrow" size={14} /><strong>{activeScreen === "medicines" ? "Medicines & items" : activeScreen === "visits" ? "Patient records" : "New consultation"}</strong></div>
           {activeScreen === "consultation" && <button className="date-chip" onClick={() => document.getElementById("visit-date")?.showPicker?.()}><Icon name="calendar" size={16} /> {new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</button>}
           <button className="mobile-settings" aria-label="Open clinic settings" onClick={() => setActiveModal("clinic")}><span className="profile-avatar">SD</span><span>Settings</span></button>
         </header>
 
         <nav className="mobile-screen-nav" aria-label="Main screens">
           <button className={activeScreen === "consultation" ? "active" : ""} onClick={() => setActiveScreen("consultation")}>New consultation</button>
+          <button className={activeScreen === "visits" ? "active" : ""} onClick={() => setActiveScreen("visits")}>Patient records</button>
           <button className={activeScreen === "medicines" ? "active" : ""} onClick={() => setActiveScreen("medicines")}>Medicines & items</button>
         </nav>
 
@@ -227,7 +431,14 @@ function App() {
             </div>
           </section>
           <footer className="app-footer"><span>{clinic.name} Desk <span className="footer-separator">·</span> Catalog changes are saved on this device</span><span>Prices are not shown on prescriptions</span></footer>
-        </div> : <div className="content">
+        </div> : activeScreen === "visits" ? <PatientRecords
+          records={patientRecords}
+          error={patientRecordState.error}
+          notice={notice}
+          todayRecordCount={todayRecordCount}
+          onExport={downloadVisitRegister}
+          onEmail={downloadAndDraftEmail}
+        /> : <div className="content">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="live-dot" /> PATIENT VISIT</div><h1>New consultation</h1><p>Record patient details and prepare a prescription.</p></div>
             <button className="button button-quiet" onClick={startNewVisit}>Clear form</button>
@@ -265,7 +476,7 @@ function App() {
                   <button className="add-medicine-button" onClick={() => openMedicineManager(true)}><Icon name="plus" size={16} /><span>Add new</span></button>
                   {query && <div className="search-results">{filteredMedicines.length ? filteredMedicines.map((medicine) => <button key={medicine.id} onClick={() => addMedicine(medicine)}><span className="medicine-result-icon">{doctorMark(clinic.doctorName || clinic.name)}</span><span className="result-main"><strong>{medicine.name}</strong><small>{medicine.details || medicine.strength || medicine.category} · {medicine.form}{medicine.priceNote ? ` · ${medicine.priceNote}` : ""}</small></span><span className="result-price">{medicine.price === "" ? "No price" : `₹${Number(medicine.price).toFixed(2)}`}</span><Icon name="plus" size={16} /></button>) : <div className="no-results">No matches. Use “Add new” to create a medicine.</div>}</div>}
                 </div>
-                {items.length === 0 ? <div className="empty-prescription"><div className="empty-icon"><span>{doctorMark(clinic.doctorName || clinic.name)}</span></div><strong>No medicines added yet</strong><p>Search your medicine list above to add items to this prescription.</p></div> : <div className="prescription-table-wrap"><table className="prescription-table"><thead><tr><th>MEDICINE & DOSE SCHEDULE</th><th>QTY</th><th>PRICE</th><th></th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><div className="prescription-medicine"><span className="medicine-pill">{doctorMark(clinic.doctorName || clinic.name)}</span><div><strong>{item.name}</strong><small>{item.strength} · {item.form}</small><div className="dose-schedule-inputs">{[["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ["night", "Night"]].map(([key, label]) => <label key={key}><span>{label}</span><input aria-label={`${item.name} ${label} dose`} type="number" min="0" step="0.5" value={item[key]} onChange={(e) => updateItem(item.id, key, e.target.value)} /></label>)}</div><div className="instruction-fields"><input aria-label={`${item.name} instructions`} placeholder="Instructions (e.g. after food)" value={item.instructions} onChange={(e) => updateItem(item.id, "instructions", e.target.value)} /><input aria-label={`${item.name} duration`} placeholder="Duration (e.g. 30 days)" value={item.duration} onChange={(e) => updateItem(item.id, "duration", e.target.value)} /></div></div></div></td><td><input className="table-input quantity-input" type="number" min="1" value={item.quantity} onChange={(e) => updateItem(item.id, "quantity", e.target.value)} /></td><td><div className="price-edit"><span>₹</span><input className="table-input" type="number" min="0" step="0.01" value={item.price} onChange={(e) => updateItem(item.id, "price", e.target.value)} /></div></td><td><button className="icon-button delete-button" aria-label={`Remove ${item.name}`} onClick={() => setItems(items.filter((line) => line.id !== item.id))}><Icon name="trash" size={16} /></button></td></tr>)}</tbody></table><button className="add-another" onClick={() => document.querySelector(".medicine-search-wrap input")?.focus()}><Icon name="plus" size={15} /> Add another medicine</button></div>}
+                {items.length === 0 ? <div className="empty-prescription"><div className="empty-icon"><span>{doctorMark(clinic.doctorName || clinic.name)}</span></div><strong>No medicines added yet</strong><p>Search your medicine list above to add items to this prescription.</p></div> : <div className="prescription-table-wrap"><table className="prescription-table"><thead><tr><th>MEDICINE & DOSE SCHEDULE</th><th>QTY / DAY</th><th>PRICE</th><th></th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><div className="prescription-medicine"><span className="medicine-pill">{doctorMark(clinic.doctorName || clinic.name)}</span><div><strong>{item.name}</strong><small>{item.strength} · {item.form}</small><div className="dose-schedule-inputs">{[["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ["night", "Night"]].map(([key, label]) => <label key={key}><span>{label}</span><input aria-label={`${item.name} ${label} dose`} type="number" min="0" step="0.5" value={item[key]} onChange={(e) => updateItem(item.id, key, e.target.value)} /></label>)}</div><div className="instruction-fields"><input aria-label={`${item.name} instructions`} placeholder="Instructions (e.g. after food)" value={item.instructions} onChange={(e) => updateItem(item.id, "instructions", e.target.value)} /><input aria-label={`${item.name} duration`} placeholder="Duration (e.g. 30 days)" value={item.duration} onChange={(e) => updateItem(item.id, "duration", e.target.value)} /></div></div></div></td><td><input className="table-input quantity-input" type="number" min="1" value={item.quantity} title="Quantity used per day" aria-label={`${item.name} quantity per day`} onChange={(e) => updateItem(item.id, "quantity", e.target.value)} /></td><td><div><div className="price-edit"><span>₹</span><input className="table-input" type="number" min="0" step="0.01" value={item.price} onChange={(e) => updateItem(item.id, "price", e.target.value)} /></div><small>Line total: ₹{(Number(item.price || 0) * getItemQuantity(item)).toFixed(2)}{getDurationDays(item.duration) > 1 ? ` (${getItemQuantity(item)} units)` : ""}</small></div></td><td><button className="icon-button delete-button" aria-label={`Remove ${item.name}`} onClick={() => setItems(items.filter((line) => line.id !== item.id))}><Icon name="trash" size={16} /></button></td></tr>)}</tbody></table><button className="add-another" onClick={() => document.querySelector(".medicine-search-wrap input")?.focus()}><Icon name="plus" size={15} /> Add another medicine</button></div>}
                 <div className="diagnosis-row"><Field label="Diagnosis / impression"><input placeholder="Add a brief diagnosis or clinical impression" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} /></Field></div>
                 <div className="notes-row"><Field label="Investigations (optional)"><textarea rows="2" placeholder="Tests, results, or follow-up investigations..." value={investigations} onChange={(e) => setInvestigations(e.target.value)} /></Field></div>
                 <div className="notes-row"><Field label="Additional instructions"><textarea rows="2" placeholder="Advice, follow-up, or other notes for the patient..." value={notes} onChange={(e) => setNotes(e.target.value)} /></Field></div>
@@ -276,7 +487,7 @@ function App() {
             <aside className="right-column">
               <section className="card summary-card"><div className="summary-top"><div><div className="summary-label">VISIT SUMMARY</div><h2>Ready to review</h2></div><div className="summary-check"><Icon name="check" size={18} /></div></div><div className="summary-progress"><div className={patient.name ? "complete" : ""}><span>{patient.name ? <Icon name="check" size={11} /> : "1"}</span><small>Patient</small></div><i className={patient.name ? "complete" : ""} /><div className={items.length ? "complete" : ""}><span>{items.length ? <Icon name="check" size={11} /> : "2"}</span><small>Prescription</small></div><i className={items.length ? "complete" : ""} /><div><span>3</span><small>Print</small></div></div><div className="summary-details"><div><span>Patient</span><strong>{patient.name || "Not added yet"}</strong></div><div><span>Visit date</span><strong>{patient.date ? new Date(`${patient.date}T00:00:00`).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }) : "—"}</strong></div><div><span>Medicines</span><strong>{items.length} {items.length === 1 ? "item" : "items"}</strong></div></div><div className="summary-total"><span>Estimated total</span><strong>₹{total.toFixed(2)}</strong></div>{notice && <p className="notice">{notice}</p>}<button className="button button-primary print-button" onClick={printPrescription}><Icon name="print" size={17} /> Print prescription <span className="button-shortcut">↗</span></button><p className="print-hint">Review the details before printing for your patient.</p></section>
               <section className="tip-card"><div className="tip-sparkle">✳</div><div><strong>A note for your workflow</strong><p>Medicine names and prices can be updated any time from <button onClick={() => openMedicineManager()}>Manage medicines</button>.</p></div></section>
-              <div className="privacy-note"><span className="privacy-dot" /> Your visit stays in this browser. No patient data is sent to a server.</div>
+              <div className="privacy-note"><span className="privacy-dot" /> Visits are saved in this browser only. Use this on a clinic-controlled device.</div>
             </aside>
           </div>
           <footer className="app-footer"><span>{clinic.name} Desk <span className="footer-separator">·</span> A simple tool for better care</span><span>Prescription date is editable</span></footer>
